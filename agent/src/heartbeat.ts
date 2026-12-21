@@ -56,7 +56,8 @@ export class PathMeter {
       const prev = this.last.get(p.name);
       this.last.set(p.name, { inB, outB, at: now });
       const secs = prev ? (now - prev.at) / 1000 : 0;
-      const rate = (a: number, b: number) => (secs > 0 && a >= b ? Math.round(((a - b) * 8) / 1000 / secs) : 0);
+      const rate = (a: number, b: number) =>
+        secs > 0 && a >= b ? Math.round(((a - b) * 8) / 1000 / secs) : 0;
       const bitrateKbps = prev ? rate(inB, prev.inB) : undefined;
       const sentKbps = prev ? rate(outB, prev.outB) : 0;
       inKbps += bitrateKbps ?? 0;
@@ -127,7 +128,9 @@ export class Heartbeat {
         });
         if (this.state.rejectedInARow === REVOKED_AFTER) {
           const n = await this.mtx.kickAllPublishers().catch(() => 0);
-          log("error", "no longer trusted by the control plane; disconnected all publishers", { publishers: n });
+          log("error", "no longer trusted by the control plane; disconnected all publishers", {
+            publishers: n,
+          });
         }
       } else log("warn", "heartbeat failed", { err: String(err) });
       return;
@@ -135,7 +138,8 @@ export class Heartbeat {
     this.acks = [];
     this.state.rejectedInARow = 0;
     this.state.lastOkAt = now;
-    if (res.status !== this.state.status) log("info", "node status", { status: res.status, accepting: res.accepting });
+    if (res.status !== this.state.status)
+      log("info", "node status", { status: res.status, accepting: res.accepting });
     this.state.status = res.status;
     this.state.accepting = res.accepting;
     this.intervalSec = Math.min(Math.max(res.heartbeatIntervalSec || 10, 5), 60);
@@ -169,7 +173,11 @@ export class Heartbeat {
         if (strikes >= 2) {
           await this.mtx.kickPublisher(p.path, raw).catch(() => false);
           this.overCap.delete(p.path);
-          log("warn", "publisher over the bitrate cap disconnected", { path: p.path, kbps: p.bitrateKbps, cap });
+          log("warn", "publisher over the bitrate cap disconnected", {
+            path: p.path,
+            kbps: p.bitrateKbps,
+            cap,
+          });
         }
       } else this.overCap.delete(p.path);
     }

@@ -1,4 +1,11 @@
-import { createHash, createPrivateKey, createPublicKey, generateKeyPairSync, sign, type KeyObject } from "node:crypto";
+import {
+  createHash,
+  createPrivateKey,
+  createPublicKey,
+  generateKeyPairSync,
+  sign,
+  type KeyObject,
+} from "node:crypto";
 import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 
@@ -17,8 +24,7 @@ export function generateKeyFile(file: string): KeyObject {
 }
 
 export function loadKeyFile(file: string): KeyObject {
-  if (!existsSync(file))
-    throw new Error(`No node key at ${file}. Run: docker compose run --rm agent keygen`);
+  if (!existsSync(file)) throw new Error(`No node key at ${file}. Run: docker compose run --rm agent keygen`);
   return createPrivateKey(readFileSync(file));
 }
 

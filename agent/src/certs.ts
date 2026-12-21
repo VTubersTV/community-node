@@ -39,7 +39,13 @@ export class RtmpsCertificates {
   private readonly mediamtxApiUrl: string;
   private readonly fetchImpl: Fetch;
 
-  constructor(opts: { caddyCertDir: string; outDir: string; host: string; mediamtxApiUrl: string; fetchImpl?: Fetch }) {
+  constructor(opts: {
+    caddyCertDir: string;
+    outDir: string;
+    host: string;
+    mediamtxApiUrl: string;
+    fetchImpl?: Fetch;
+  }) {
     this.caddyCertDir = opts.caddyCertDir;
     this.outDir = opts.outDir;
     this.host = opts.host;

@@ -33,7 +33,9 @@ async function main() {
   const config = loadConfig();
   const key = loadKeyFile(config.keyFile);
   const tokens = new TokenVerifier(config.controlPlaneUrl);
-  await tokens.refresh().catch((err) => log("warn", "could not fetch viewer token keys yet", { err: String(err) }));
+  await tokens
+    .refresh()
+    .catch((err) => log("warn", "could not fetch viewer token keys yet", { err: String(err) }));
   const control = config.nodeId ? new ControlPlane(config.controlPlaneUrl, config.nodeId, key) : null;
   const mtx = new MediaMtx(config.mediamtxApiUrl);
   const caps = new Map<string, number>();
@@ -48,29 +50,39 @@ async function main() {
         })
       : null;
 
-  startHookServer(config.listenPort, config.hookSecret, { nodeId: config.nodeId, tokens, control, caps }, () => ({
-    ok: Boolean(heartbeat?.state.lastOkAt),
-    nodeId: config.nodeId || null,
-    status: heartbeat?.state.status ?? null,
-    accepting: heartbeat?.state.accepting ?? false,
-    lastHeartbeatAt: heartbeat?.state.lastOkAt ? new Date(heartbeat.state.lastOkAt).toISOString() : null,
-    rtmps: Boolean(certs?.appliedDigest),
-    version: config.version,
-  }));
+  startHookServer(
+    config.listenPort,
+    config.hookSecret,
+    { nodeId: config.nodeId, tokens, control, caps },
+    () => ({
+      ok: Boolean(heartbeat?.state.lastOkAt),
+      nodeId: config.nodeId || null,
+      status: heartbeat?.state.status ?? null,
+      accepting: heartbeat?.state.accepting ?? false,
+      lastHeartbeatAt: heartbeat?.state.lastOkAt ? new Date(heartbeat.state.lastOkAt).toISOString() : null,
+      rtmps: Boolean(certs?.appliedDigest),
+      version: config.version,
+    }),
+  );
   log("info", "agent started", {
     nodeId: config.nodeId || null,
     publicKey: publicKeyOf(key),
     controlPlane: config.controlPlaneUrl,
   });
   if (!control)
-    log("warn", "NODE_ID is not set: publishes are refused until the node is registered. See the setup guide.");
+    log(
+      "warn",
+      "NODE_ID is not set: publishes are refused until the node is registered. See the setup guide.",
+    );
 
   const loop = async () => {
     try {
       if (certs) {
         const paths = await mtx.paths().catch(() => []);
         const rtmpsPublishers = paths.filter((p) => p.source?.type?.startsWith("rtmps")).length;
-        await certs.sync(rtmpsPublishers).catch((err) => log("warn", "RTMPS certificate sync failed", { err: String(err) }));
+        await certs
+          .sync(rtmpsPublishers)
+          .catch((err) => log("warn", "RTMPS certificate sync failed", { err: String(err) }));
       }
       await heartbeat?.tick();
     } catch (err) {
