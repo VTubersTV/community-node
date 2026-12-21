@@ -1,0 +1,38 @@
+# VTubers.TV RTMPS ingest front (staff infrastructure). Run from this directory: docker compose up -d
+x-logging: &logging
+  driver: json-file
+  options: { max-size: 20m, max-file: "5" }
+
+services:
+  front:
+    build:
+      context: ..
+      dockerfile: ingest-front/Dockerfile
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      CADDY_CERT_DIR: /caddy-data/caddy/certificates
+    ports:
+      - "443:443/tcp" # RTMPS from encoders
+    volumes:
+      - caddy-data:/caddy-data:ro
+    # Lets the non-root user bind port 443 inside the container.
+    sysctls:
+      net.ipv4.ip_unprivileged_port_start: "0"
+    logging: *logging
+
+  caddy:
+    image: caddy:2.11-alpine
+    restart: unless-stopped
+    environment:
+      FRONT_HOST: ${FRONT_HOST:?set FRONT_HOST in .env}
+      ACME_EMAIL: ${ACME_EMAIL:?set ACME_EMAIL in .env}
+    ports:
+      - "80:80" # certificate validation only
+    volumes:
+      - ./config/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+    logging: *logging
+
+volumes:
+  caddy-data:

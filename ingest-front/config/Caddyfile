@@ -1,0 +1,15 @@
+# Obtains and renews the certificate for FRONT_HOST. The front reads it from Caddy's storage and serves
+# RTMPS on port 443 itself, so Caddy uses port 80 for certificate validation only.
+{
+	email {$ACME_EMAIL}
+	https_port 8443
+}
+
+{$FRONT_HOST} {
+	tls {
+		issuer acme {
+			disable_tlsalpn_challenge
+		}
+	}
+	respond "VTubers.TV RTMPS ingest" 200
+}
