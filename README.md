@@ -12,7 +12,7 @@ A node runs three containers:
 |---|---|
 | MediaMTX | Receives broadcasts (WebRTC/WHIP and RTMPS) and serves viewers (WebRTC/WHEP and LL-HLS). |
 | Node agent | Decides every publish and playback request, reports health to VTubers.TV, and carries out instructions such as disconnecting a stream. |
-| Caddy | Provides HTTPS and obtains and renews the TLS certificate for the node's hostname automatically. |
+| Caddy | Provides HTTPS and obtains and renews the TLS certificate for the node's hostname or IP address automatically. |
 
 The node never connects to the VTubers.TV database and never receives account data. Specifically:
 
@@ -42,7 +42,7 @@ Nodes do not transcode video, so CPU use is modest. Bandwidth is the limiting re
 **Network**
 
 - A public IPv4 address (IPv6 is used in addition when available). The node must not sit behind carrier-grade NAT.
-- A DNS name for the node, for example `node1.example.com`, with an A (and optionally AAAA) record pointing to the server.
+- A DNS name for the node, for example `node1.example.com`, with an A (and optionally AAAA) record pointing to the server. A DNS name is recommended. A server without one can use its public IPv4 address instead (see Using an IP address).
 - The following inbound ports open in every firewall and security group between the internet and the server:
 
 | Port | Protocol | Purpose |
@@ -74,7 +74,7 @@ Edit `.env` and set:
 
 | Variable | Value |
 |---|---|
-| `NODE_PUBLIC_HOST` | The node's DNS name, for example `node1.example.com` |
+| `NODE_PUBLIC_HOST` | The node's DNS name, for example `node1.example.com`, or its public IPv4 address |
 | `ACME_EMAIL` | A monitored address for certificate notices |
 | `CONTROL_PLANE_URL` | `https://vtubers.tv` unless VTubers.TV staff instruct otherwise |
 | `NODE_ID` | Leave empty for now |
@@ -97,7 +97,7 @@ Sign in to VTubers.TV and submit the node application under **Settings > Streami
 
 - a name for the node,
 - its region,
-- the hostname from `NODE_PUBLIC_HOST`,
+- the hostname or IP address from `NODE_PUBLIC_HOST`,
 - the public key from step 3,
 - a short description of the hardware and bandwidth available.
 
@@ -202,11 +202,22 @@ Creators configure their encoders with VTubers.TV's permanent ingest addresses, 
 - Audio: Opus, 48 kHz stereo, for WHIP. RTMP encoders usually send AAC, which WebRTC cannot play; viewers of such streams are served over LL-HLS.
 - OBS Studio 32.1 and later can send multiple quality layers over WHIP (simulcast). Nodes accept them; WebRTC viewers currently receive one layer.
 
+## Using an IP address
+
+A node without a DNS name can set `NODE_PUBLIC_HOST` to the server's public IPv4 address, for example `203.0.113.10`, and use the same address in its application. Caddy detects this and requests a Let's Encrypt certificate for the IP address. IPv6 addresses are not supported.
+
+The following conditions apply:
+
+- Let's Encrypt issues certificates for IP addresses only as short-lived certificates, valid for about six days. Caddy renews them automatically about every four days, so ports 80 and 443 must remain reachable at all times, not only during setup.
+- When the certificate renews while an encoder is connected over RTMPS, the agent waits for it to disconnect before applying the new certificate. If the current certificate is within a day of expiry, the agent applies the new one anyway, and connected RTMPS encoders reconnect once. WHIP, WHEP and LL-HLS are not affected.
+- The address must be static. A node whose public address changes must submit a new application with the new address. A DNS name, including one from a dynamic DNS service, avoids this.
+- Private, shared (carrier-grade NAT) and reserved addresses are rejected.
+
 ## Troubleshooting
 
 | Symptom | Check |
 |---|---|
-| `/healthz` unreachable | DNS record, ports 80 and 443, `docker compose logs caddy` |
+| `/healthz` unreachable | DNS record (or the IP address in `NODE_PUBLIC_HOST`), ports 80 and 443, `docker compose logs caddy` |
 | Certificate not issued | Port 80 must reach the server; check for another web server on ports 80 or 443 |
 | `"ok": false` in `/healthz` | `NODE_ID` set and correct, `CONTROL_PLANE_URL` reachable, system clock synchronized |
 | Agent logs "heartbeat rejected" | The node id or key does not match the application, or the node was revoked |
