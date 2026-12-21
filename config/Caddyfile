@@ -1,5 +1,6 @@
 # VTubers.TV community node: HTTPS front for MediaMTX. Caddy obtains and renews the certificate
 # for NODE_PUBLIC_HOST automatically (ports 80 and 443 must reach this machine).
+# NODE_CERT_KIND is set by docker-compose.yml: "ip" when NODE_PUBLIC_HOST is an IPv4 address, else "hostname".
 {
 	email {$ACME_EMAIL}
 	servers {
@@ -8,7 +9,23 @@
 	}
 }
 
+# A hostname uses Caddy's default issuers (Let's Encrypt, then ZeroSSL).
+(cert-hostname) {
+}
+
+# Let's Encrypt issues certificates for IP addresses only with its short-lived profile (about six days,
+# renewed automatically every few days).
+(cert-ip) {
+	tls {
+		issuer acme {
+			profile shortlived
+		}
+	}
+}
+
 {$NODE_PUBLIC_HOST} {
+	import cert-{$NODE_CERT_KIND}
+
 	encode {
 		match {
 			header Content-Type application/vnd.apple.mpegurl*

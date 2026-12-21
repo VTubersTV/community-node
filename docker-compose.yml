@@ -45,9 +45,20 @@ services:
     logging: *logging
 
   caddy:
-    image: caddy:2.10-alpine
+    # 2.11 or later: certificates for IP addresses.
+    image: caddy:2.11-alpine
     restart: unless-stopped
     depends_on: [mediamtx, agent]
+    # Picks the certificate type for NODE_PUBLIC_HOST (see the Caddyfile).
+    command:
+      - sh
+      - -c
+      - |
+        case "$$NODE_PUBLIC_HOST" in
+          *[!0-9.]*) export NODE_CERT_KIND=hostname ;;
+          *) export NODE_CERT_KIND=ip ;;
+        esac
+        exec caddy run --config /etc/caddy/Caddyfile --adapter caddyfile
     environment:
       NODE_PUBLIC_HOST: ${NODE_PUBLIC_HOST}
       ACME_EMAIL: ${ACME_EMAIL:?set ACME_EMAIL in .env}
