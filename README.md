@@ -35,7 +35,7 @@ When a broadcast draws more viewers than its node can serve comfortably, VTubers
 | Memory | 2 GB | 4 GB |
 | Disk | 10 GB | 20 GB (SSD) |
 | Network | 300 Mbps symmetric | 1 Gbps symmetric or more, unmetered |
-| Operating system | 64-bit Linux with Docker Engine 24 or later and Docker Compose v2 | |
+| Operating system | 64-bit Linux with Docker Engine 24 or later and Docker Compose v2, or Windows 10/11 with Docker Desktop (see Hosting on Windows) | Linux |
 
 Nodes do not transcode video, so CPU use is modest. Bandwidth is the limiting resource: each viewer receives the full stream (typically 3 to 8 Mbps). As a guide, 1 Gbps of upstream bandwidth serves roughly 150 to 250 concurrent viewers. Staff set the node's stream and viewer limits during approval based on the capacity you declare.
 
@@ -213,11 +213,58 @@ The following conditions apply:
 - The address must be static. A node whose public address changes must submit a new application with the new address. A DNS name, including one from a dynamic DNS service, avoids this.
 - Private, shared (carrier-grade NAT) and reserved addresses are rejected.
 
+## Hosting on Windows
+
+A node can run on a Windows 10 or 11 PC (64-bit, Pro or Home) using Docker Desktop. Linux is recommended for dedicated servers: Docker Desktop only runs while a user is signed in, and a Windows PC restarts for updates. The node itself is identical on both systems. Everything in Requirements still applies.
+
+### 1. Install Docker Desktop
+
+1. Turn on virtualization in the PC's firmware settings if it is off (Task Manager > Performance > CPU shows "Virtualization: Enabled").
+2. In PowerShell opened as administrator, install WSL2: `wsl --install`. Restart when asked.
+3. Install Docker Desktop from docker.com and keep the default "Use WSL 2 based engine" setting. Review Docker Desktop's license terms; larger organizations need a paid subscription.
+4. In Docker Desktop, open Settings > General and turn on "Start Docker Desktop when you sign in to your computer".
+5. Confirm it works in PowerShell: `docker compose version`.
+
+### 2. Get the files
+
+Copy this directory to a local folder, for example `C:\vtubers-node`, not a synced folder such as OneDrive. Run the commands from Setup in PowerShell from that folder. They are the same on Windows, except:
+
+- Create `.env` with `Copy-Item .env.example .env` and edit it with Notepad.
+- Generate `AGENT_HOOK_SECRET` with `$b = New-Object byte[] 32; [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($b); -join ($b | ForEach-Object { $_.ToString('x2') })` if OpenSSL is not installed.
+- Skip `chmod 600 .env`. Instead, keep the folder within your own user profile or restrict it to your account in its Properties > Security.
+
+### 3. Open the ports
+
+Windows Firewall blocks inbound connections by default. In PowerShell opened as administrator:
+
+```powershell
+New-NetFirewallRule -DisplayName "VTubers.TV node (TCP)" -Direction Inbound -Protocol TCP -LocalPort 80,443,1936,8189 -Action Allow -Profile Any
+New-NetFirewallRule -DisplayName "VTubers.TV node (UDP)" -Direction Inbound -Protocol UDP -LocalPort 443,8189 -Action Allow -Profile Any
+```
+
+If the PC is behind a home or office router, also forward the same ports (TCP 80, 443, 1936 and 8189; UDP 443 and 8189) from the router to the PC, and give the PC a fixed address on the local network (a DHCP reservation in the router). Third-party antivirus firewalls need the same ports opened.
+
+No other program on the PC may use ports 80 or 443. Stop IIS or any local web server first.
+
+### 4. Keep the node online
+
+A node that goes offline is removed from routing until it returns, and streams on it move to another node. To keep it available:
+
+- **Sleep:** in Settings > System > Power, set "When plugged in, put my device to sleep after" to Never. Keep the screen-off setting as you like; it does not affect the node.
+- **Sign-in after restarts:** Docker Desktop starts only after a user signs in. Restarting for Windows updates therefore stops the node until someone signs in. Set active hours in Settings > Windows Update > Advanced options, and sign in after every restart.
+- **Containers:** the node's containers restart on their own once Docker Desktop is running. Check with `docker compose ps`.
+- **Planned downtime:** follow Planned maintenance before shutting the PC down or installing updates, so streams move off the node first.
+
+### Notes
+
+- Docker Desktop forwards inbound connections through its own network layer, so the node's logs show Docker's internal address instead of each viewer's address. This does not affect streaming or authorization.
+- Let the node's `docker compose` commands run in PowerShell, not in a WSL terminal, so they use Docker Desktop's engine.
+
 ## Troubleshooting
 
 | Symptom | Check |
 |---|---|
-| `/healthz` unreachable | DNS record (or the IP address in `NODE_PUBLIC_HOST`), ports 80 and 443, `docker compose logs caddy` |
+| `/healthz` unreachable | DNS record (or the IP address in `NODE_PUBLIC_HOST`), ports 80 and 443, `docker compose logs caddy`; on Windows, the firewall rules and router port forwarding |
 | Certificate not issued | Port 80 must reach the server; check for another web server on ports 80 or 443 |
 | `"ok": false` in `/healthz` | `NODE_ID` set and correct, `CONTROL_PLANE_URL` reachable, system clock synchronized |
 | Agent logs "heartbeat rejected" | The node id or key does not match the application, or the node was revoked |
