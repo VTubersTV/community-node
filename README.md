@@ -1,6 +1,6 @@
 # VTubers.TV Community Streaming Node
 
-This directory contains everything needed to run a VTubers.TV streaming node: a server that accepts live broadcasts from creators and delivers them to viewers. Community nodes let the platform's streaming capacity grow with its community while VTubers.TV keeps control of accounts, stream keys and access.
+This repository contains everything needed to run a VTubers.TV streaming node: a server that accepts live broadcasts from creators and delivers them to viewers. Community nodes let the platform's streaming capacity grow with its community while VTubers.TV keeps control of accounts, stream keys and access.
 
 Running a node requires a VTubers.TV account in good standing and approval by VTubers.TV staff.
 
