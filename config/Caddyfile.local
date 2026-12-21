@@ -1,0 +1,21 @@
+# Local testing only: plain HTTP on port 80 inside the container (published as 8080). No certificates.
+{
+	auto_https off
+}
+
+:80 {
+	@webrtc path_regexp webrtc ^/live/[a-z0-9]{8,32}/(whip|whep)(/.*)?$
+	handle @webrtc {
+		reverse_proxy mediamtx:8889
+	}
+	@hls path_regexp hls ^/live/[a-z0-9]{8,32}/[A-Za-z0-9_.-]+\.(m3u8|mp4|m4s)$
+	handle @hls {
+		reverse_proxy mediamtx:8888
+	}
+	handle /healthz {
+		reverse_proxy agent:9000
+	}
+	handle {
+		respond 404
+	}
+}

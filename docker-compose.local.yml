@@ -1,0 +1,33 @@
+# Local testing on one machine (no DNS, no certificates). Never use this on a public node.
+#   docker compose -f docker-compose.yml -f docker-compose.local.yml up -d --build
+# Register the node with the hostname "localhost:8080" (accepted only by development control planes).
+services:
+  mediamtx:
+    environment:
+      MTX_WEBRTCADDITIONALHOSTS: 127.0.0.1
+      MTX_WEBRTCLOCALUDPADDRESS: :8199
+      MTX_WEBRTCLOCALTCPADDRESS: :8199
+      # Plain RTMP for local encoder tests (public nodes accept RTMPS only).
+      MTX_RTMP: "yes"
+      MTX_RTMPENCRYPTION: "no"
+    ports: !override
+      - "1945:1935/tcp"
+      - "8199:8199/udp"
+      - "8199:8199/tcp"
+
+  agent:
+    environment:
+      ALLOW_INSECURE_CONTROL_PLANE: "true"
+      RTMPS_FROM_CADDY: "false"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+
+  caddy:
+    environment:
+      ACME_EMAIL: local@example.invalid
+    ports: !override
+      - "8080:80"
+    volumes: !override
+      - ./config/Caddyfile.local:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config

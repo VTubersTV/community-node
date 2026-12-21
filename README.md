@@ -1,0 +1,215 @@
+# VTubers.TV Community Streaming Node
+
+This directory contains everything needed to run a VTubers.TV streaming node: a server that accepts live broadcasts from creators and delivers them to viewers. Community nodes let the platform's streaming capacity grow with its community while VTubers.TV keeps control of accounts, stream keys and access.
+
+Running a node requires a VTubers.TV account in good standing and approval by VTubers.TV staff.
+
+## How a node works
+
+A node runs three containers:
+
+| Service | Role |
+|---|---|
+| MediaMTX | Receives broadcasts (WebRTC/WHIP and RTMPS) and serves viewers (WebRTC/WHEP and LL-HLS). |
+| Node agent | Decides every publish and playback request, reports health to VTubers.TV, and carries out instructions such as disconnecting a stream. |
+| Caddy | Provides HTTPS and obtains and renews the TLS certificate for the node's hostname automatically. |
+
+The node never connects to the VTubers.TV database and never receives account data. Specifically:
+
+- When a creator starts a broadcast, the agent asks the VTubers.TV control plane whether the stream key is valid and whether this node may take the stream. The node does not store stream keys.
+- Viewers present a short-lived signed token. The agent verifies it against VTubers.TV's published public keys, without contacting VTubers.TV for each viewer.
+- Every request the agent sends to VTubers.TV is signed with the node's own private key, which is created on the node and never leaves it.
+- Broadcasts are not recorded on community nodes.
+
+Routing is automatic. Creators and viewers do not choose a node; VTubers.TV assigns streams to the nearest healthy node with available capacity and moves new connections elsewhere if a node becomes unavailable.
+
+## Requirements
+
+**Server**
+
+| | Minimum | Recommended |
+|---|---|---|
+| CPU | 2 vCPU | 4 vCPU or more |
+| Memory | 2 GB | 4 GB |
+| Disk | 10 GB | 20 GB (SSD) |
+| Network | 300 Mbps symmetric | 1 Gbps symmetric or more, unmetered |
+| Operating system | 64-bit Linux with Docker Engine 24 or later and Docker Compose v2 | |
+
+Nodes do not transcode video, so CPU use is modest. Bandwidth is the limiting resource: each viewer receives the full stream (typically 3 to 8 Mbps). As a guide, 1 Gbps of upstream bandwidth serves roughly 150 to 250 concurrent viewers. Staff set the node's stream and viewer limits during approval based on the capacity you declare.
+
+**Network**
+
+- A public IPv4 address (IPv6 is used in addition when available). The node must not sit behind carrier-grade NAT.
+- A DNS name for the node, for example `node1.example.com`, with an A (and optionally AAAA) record pointing to the server.
+- The following inbound ports open in every firewall and security group between the internet and the server:
+
+| Port | Protocol | Purpose |
+|---|---|---|
+| 80 | TCP | Certificate validation and redirect to HTTPS |
+| 443 | TCP and UDP | WHIP, WHEP and HLS over HTTPS |
+| 1936 | TCP | RTMPS |
+| 8189 | UDP and TCP | WebRTC media |
+
+- An accurate system clock (NTP enabled). Signed requests are rejected when the clock is more than 60 seconds off.
+
+## Setup
+
+### 1. Get the files
+
+Copy this `community-node` directory to the server, for example to `/opt/vtubers-node`, and change into it:
+
+```sh
+cd /opt/vtubers-node
+```
+
+### 2. Configure
+
+```sh
+cp .env.example .env
+```
+
+Edit `.env` and set:
+
+| Variable | Value |
+|---|---|
+| `NODE_PUBLIC_HOST` | The node's DNS name, for example `node1.example.com` |
+| `ACME_EMAIL` | A monitored address for certificate notices |
+| `CONTROL_PLANE_URL` | `https://vtubers.tv` unless VTubers.TV staff instruct otherwise |
+| `NODE_ID` | Leave empty for now |
+| `AGENT_HOOK_SECRET` | The output of `openssl rand -hex 32` |
+
+Restrict access to the file: `chmod 600 .env`.
+
+### 3. Create the node key
+
+```sh
+docker compose build agent
+docker compose run --rm agent keygen
+```
+
+The command prints the node's public key (43 characters). The private key is stored in the `agent-data` Docker volume. Back up that volume; if the key is lost, a new one must be generated and submitted (see Key rotation).
+
+### 4. Apply
+
+Sign in to VTubers.TV and submit the node application under **Settings > Streaming nodes**. Provide:
+
+- a name for the node,
+- its region,
+- the hostname from `NODE_PUBLIC_HOST`,
+- the public key from step 3,
+- a short description of the hardware and bandwidth available.
+
+The application returns a node id. Set it as `NODE_ID` in `.env`. The node takes no traffic until VTubers.TV staff approve it.
+
+### 5. Start
+
+```sh
+docker compose up -d
+```
+
+Caddy requests the TLS certificate on first start; this normally completes within a minute. Check progress with:
+
+```sh
+docker compose logs -f caddy agent
+```
+
+### 6. Verify
+
+- `https://<NODE_PUBLIC_HOST>/healthz` returns a JSON status. `"ok": true` means the agent is reporting to VTubers.TV. `"status"` shows `PENDING` until approval and `APPROVED` afterwards. `"rtmps": true` confirms RTMPS is enabled.
+- The node's page under **Settings > Streaming nodes** shows the time of the last heartbeat.
+
+A pending node may report in before approval. This lets staff confirm it is reachable as part of the review.
+
+## Operations
+
+### Status and logs
+
+```sh
+docker compose ps
+docker compose logs --tail 200 agent
+```
+
+The agent logs one JSON line per event. It never logs keys or viewer tokens, and Caddy's access log removes tokens from URLs and masks the last part of client IP addresses.
+
+### Planned maintenance
+
+Before maintenance, set the node to **Draining** from its page under **Settings > Streaming nodes**. A draining node keeps its current broadcasts but receives no new ones. Once the node shows no active streams, stop it:
+
+```sh
+docker compose down
+```
+
+After maintenance, start it again and select **Resume**.
+
+If a node stops unexpectedly, VTubers.TV removes it from routing after 30 seconds without a heartbeat. Encoders reconnect to another node automatically.
+
+### Updates
+
+VTubers.TV announces node updates to approved operators. To apply one, replace the files in this directory with the new release, keeping `.env`, then:
+
+```sh
+docker compose pull
+docker compose up -d --build
+```
+
+Drain the node first if the release notes call for a restart of MediaMTX.
+
+### Key rotation
+
+To replace the node key (for example after a suspected compromise or a lost backup):
+
+```sh
+docker compose run --rm --entrypoint sh agent -c 'rm /data/node.key'
+docker compose run --rm agent keygen
+```
+
+Submit the new public key from the node's page under **Settings > Streaming nodes**, then restart the agent with `docker compose restart agent`. The old key stops working as soon as the new one is saved.
+
+### Retiring a node
+
+Select **Retire** on the node's page. Retirement is permanent: the node's key is no longer accepted and its streams move to other nodes. Then remove the containers and volumes:
+
+```sh
+docker compose down -v
+```
+
+## Policies
+
+- Do not modify, record, inspect or redistribute streams passing through the node.
+- Do not alter the agent or the MediaMTX authorization settings.
+- Keep the server patched and restrict administrative access (SSH keys, no shared accounts).
+- Report security incidents involving the node to VTubers.TV staff without delay.
+
+VTubers.TV staff may suspend or revoke a node at any time, including for policy violations, poor reliability or a change in the operator's account standing. A suspended node disconnects its broadcasts immediately.
+
+## Encoder settings (for reference)
+
+Creators configure their encoders with VTubers.TV's permanent ingest addresses, not with node addresses. For WebRTC delivery the platform expects:
+
+- Video: H.264 (Baseline, Main or High profile) with B-frames disabled and a keyframe interval of 1 to 2 seconds.
+- Audio: Opus, 48 kHz stereo, for WHIP. RTMP encoders usually send AAC, which WebRTC cannot play; viewers of such streams are served over LL-HLS.
+- OBS Studio 32.1 and later can send multiple quality layers over WHIP (simulcast). Nodes accept them; WebRTC viewers currently receive one layer.
+
+## Troubleshooting
+
+| Symptom | Check |
+|---|---|
+| `/healthz` unreachable | DNS record, ports 80 and 443, `docker compose logs caddy` |
+| Certificate not issued | Port 80 must reach the server; check for another web server on ports 80 or 443 |
+| `"ok": false` in `/healthz` | `NODE_ID` set and correct, `CONTROL_PLANE_URL` reachable, system clock synchronized |
+| Agent logs "heartbeat rejected" | The node id or key does not match the application, or the node was revoked |
+| Viewers fail to connect over WebRTC | UDP and TCP port 8189 open; the server must have a public address |
+| `"rtmps": false` | The certificate has not been issued yet, or port 1936 is blocked |
+
+## Local testing (developers)
+
+To try a node on a development machine together with a local VTubers.TV control plane:
+
+1. In the control plane's `.env`, set `STREAMING_NODES=on`, `STREAMING_NODE_SCHEME=http`, and start it (`pnpm dev`).
+2. In this directory, create `.env` with `NODE_PUBLIC_HOST=localhost`, `CONTROL_PLANE_URL=http://host.docker.internal:3000`, any `ACME_EMAIL` and an `AGENT_HOOK_SECRET`.
+3. Create the key: `docker compose -f docker-compose.yml -f docker-compose.local.yml run --rm agent keygen`.
+4. Submit an application with the hostname `localhost:8080` (accepted only by development control planes) and approve it as an admin; set `NODE_ID`.
+5. Start: `docker compose -f docker-compose.yml -f docker-compose.local.yml up -d --build`.
+6. In OBS Studio 30 or later, choose the **WHIP** service, set the server to `http://localhost:3000/api/ingest/whip/<publicStreamId>` and the bearer token to the stream key's secret (both shown in the studio after resetting the stream key). Set the video encoder to H.264 with B-frames off and the audio encoder to Opus.
+
+The local override serves plain HTTP on port 8080, plain RTMP on port 1945 and WebRTC media on port 8199. It must never be used on a public server.

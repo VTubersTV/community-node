@@ -1,0 +1,65 @@
+# VTubers.TV community node: HTTPS front for MediaMTX. Caddy obtains and renews the certificate
+# for NODE_PUBLIC_HOST automatically (ports 80 and 443 must reach this machine).
+{
+	email {$ACME_EMAIL}
+	servers {
+		# Stream signaling and HLS only; no request needs a large body.
+		max_header_size 16KB
+	}
+}
+
+{$NODE_PUBLIC_HOST} {
+	encode {
+		match {
+			header Content-Type application/vnd.apple.mpegurl*
+		}
+		gzip
+	}
+
+	# WHIP ingest and WHEP playback (signaling and session resources).
+	@webrtc path_regexp webrtc ^/live/[a-z0-9]{8,32}/(whip|whep)(/.*)?$
+	handle @webrtc {
+		request_body {
+			max_size 128KB
+		}
+		reverse_proxy mediamtx:8889
+	}
+
+	# LL-HLS playlists and segments.
+	@hls path_regexp hls ^/live/[a-z0-9]{8,32}/[A-Za-z0-9_.-]+\.(m3u8|mp4|m4s)$
+	handle @hls {
+		reverse_proxy mediamtx:8888
+	}
+
+	# Status for the operator and for VTubers.TV staff.
+	handle /healthz {
+		reverse_proxy agent:9000
+	}
+
+	handle {
+		respond 404
+	}
+
+	header {
+		-Server
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options nosniff
+	}
+	# Access log without viewer tokens (Caddy already redacts Authorization headers).
+	log {
+		output stdout
+		format filter {
+			wrap json
+			fields {
+				request>uri query {
+					delete jwt
+					delete token
+					delete bt
+					delete key
+				}
+				request>remote_ip ip_mask 24 48
+				request>client_ip ip_mask 24 48
+			}
+		}
+	}
+}

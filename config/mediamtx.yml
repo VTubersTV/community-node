@@ -1,0 +1,56 @@
+# VTubers.TV community node: MediaMTX configuration.
+# Values in ${...} are filled from .env by docker compose (MTX_* variables override single keys).
+logLevel: info
+
+# Every publish and read is decided by the node agent: publishes are checked with the VTubers.TV
+# control plane, reads against short-lived viewer tokens. The address (with its password) is set in
+# docker-compose.yml through MTX_AUTHHTTPADDRESS.
+authMethod: http
+authHTTPAddress: http://agent:9000/auth
+authHTTPExclude:
+  - action: api
+  - action: metrics
+  - action: pprof
+
+# Control API: reachable only by the agent inside the compose network (never published).
+api: yes
+apiAddress: :9997
+
+# RTMP starts off. The agent turns on RTMPS (port 1936, TLS only) once Caddy has a certificate.
+rtmp: no
+rtmpAddress: :1935
+rtmpsAddress: :1936
+rtmpEncryption: strict
+
+# WebRTC: WHIP ingest and WHEP playback. Signaling goes through Caddy (HTTPS); media uses port 8189.
+webrtc: yes
+webrtcAddress: :8889
+webrtcAllowOrigins: ["*"]
+webrtcLocalUDPAddress: :8189
+webrtcLocalTCPAddress: :8189
+webrtcIPsFromInterfaces: no
+# webrtcAdditionalHosts is set from NODE_PUBLIC_HOST in docker-compose.yml.
+
+# LL-HLS fallback for viewers whose WebRTC can't connect. fMP4 segments carry Opus audio.
+hls: yes
+hlsAddress: :8888
+hlsAllowOrigins: ["*"]
+hlsVariant: lowLatency
+hlsSegmentCount: 7
+hlsSegmentDuration: 1s
+hlsPartDuration: 200ms
+hlsAlwaysRemux: no
+
+rtsp: no
+srt: no
+moq: no
+playback: no
+metrics: no
+
+# Recording is done by VTubers.TV, never on community nodes.
+pathDefaults:
+  record: no
+
+# Only stream paths exist. Anything else is refused.
+paths:
+  "~^live/[a-z0-9]{8,32}$": {}

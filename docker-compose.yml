@@ -1,0 +1,67 @@
+# VTubers.TV community streaming node.
+# Services: MediaMTX (media), the node agent (authorization, heartbeats) and Caddy (HTTPS, certificates).
+# Start: docker compose up -d     Logs: docker compose logs -f     Update: see README.md
+name: vtubers-node
+
+services:
+  mediamtx:
+    image: bluenviron/mediamtx:1.22.1
+    restart: unless-stopped
+    depends_on: [agent]
+    environment:
+      MTX_AUTHHTTPADDRESS: http://mediamtx:${AGENT_HOOK_SECRET:?set AGENT_HOOK_SECRET in .env}@agent:9000/auth
+      MTX_WEBRTCADDITIONALHOSTS: ${NODE_PUBLIC_HOST:?set NODE_PUBLIC_HOST in .env}
+    ports:
+      - "1936:1936/tcp" # RTMPS ingest and relay reads (TLS)
+      - "8189:8189/udp" # WebRTC media
+      - "8189:8189/tcp" # WebRTC media over TCP (restrictive networks)
+    volumes:
+      - ./config/mediamtx.yml:/mediamtx.yml:ro
+      - certs:/certs:ro
+    networks: [node]
+    logging: &logging
+      driver: json-file
+      options: { max-size: "20m", max-file: "5" }
+
+  agent:
+    build: ./agent
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      MEDIAMTX_API_URL: http://mediamtx:9997
+      NODE_KEY_FILE: /data/node.key
+      CADDY_CERT_DIR: /caddy-data/caddy/certificates
+      RTMPS_CERT_DIR: /certs
+    volumes:
+      - agent-data:/data
+      - certs:/certs
+      - caddy-data:/caddy-data:ro
+    networks: [node]
+    logging: *logging
+
+  caddy:
+    image: caddy:2.10-alpine
+    restart: unless-stopped
+    depends_on: [mediamtx, agent]
+    environment:
+      NODE_PUBLIC_HOST: ${NODE_PUBLIC_HOST}
+      ACME_EMAIL: ${ACME_EMAIL:?set ACME_EMAIL in .env}
+    ports:
+      - "80:80" # certificate challenges and redirect to HTTPS
+      - "443:443" # WHIP, WHEP, HLS
+      - "443:443/udp" # HTTP/3
+    volumes:
+      - ./config/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    networks: [node]
+    logging: *logging
+
+volumes:
+  agent-data: # the node's private key: back it up
+  certs:
+  caddy-data:
+  caddy-config:
+
+networks:
+  node:
