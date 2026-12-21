@@ -242,7 +242,16 @@ New-NetFirewallRule -DisplayName "VTubers.TV node (TCP)" -Direction Inbound -Pro
 New-NetFirewallRule -DisplayName "VTubers.TV node (UDP)" -Direction Inbound -Protocol UDP -LocalPort 443,8189 -Action Allow -Profile Any
 ```
 
-If the PC is behind a home or office router, also forward the same ports (TCP 80, 443, 1936 and 8189; UDP 443 and 8189) from the router to the PC, and give the PC a fixed address on the local network (a DHCP reservation in the router). Third-party antivirus firewalls need the same ports opened.
+If the PC is behind a home or office router, give the PC a fixed address on the local network (a DHCP reservation in the router) and forward the following ports from the router to that address. The external and internal port numbers are the same.
+
+| Port | Protocol | Purpose |
+|---|---|---|
+| 80 | TCP | Certificate validation and redirect to HTTPS |
+| 443 | TCP and UDP | WHIP, WHEP and HLS over HTTPS (UDP carries HTTP/3) |
+| 1936 | TCP | RTMPS ingest and relay reads |
+| 8189 | UDP and TCP | WebRTC media (TCP for restrictive networks) |
+
+Do not forward any other port. The node's internal services (the MediaMTX API, the agent and recording playback) are reachable only inside Docker. Third-party antivirus firewalls need the same ports opened.
 
 No other program on the PC may use ports 80 or 443. Stop IIS or any local web server first.
 
