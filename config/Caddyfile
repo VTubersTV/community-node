@@ -31,6 +31,11 @@
 		reverse_proxy mediamtx:8888
 	}
 
+	# Recordings, for VTubers.TV only (each request needs a playback token for one stream).
+	handle_path /playback/* {
+		reverse_proxy mediamtx:9996
+	}
+
 	# Status for the operator and for VTubers.TV staff.
 	handle /healthz {
 		reverse_proxy agent:9000

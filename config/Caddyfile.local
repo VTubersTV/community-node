@@ -12,6 +12,9 @@
 	handle @hls {
 		reverse_proxy mediamtx:8888
 	}
+	handle_path /playback/* {
+		reverse_proxy mediamtx:9996
+	}
 	handle /healthz {
 		reverse_proxy agent:9000
 	}

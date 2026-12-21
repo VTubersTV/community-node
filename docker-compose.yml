@@ -7,6 +7,8 @@ services:
   mediamtx:
     image: bluenviron/mediamtx:1.22.1
     restart: unless-stopped
+    # The agent's user (agent/Dockerfile): shares the recordings and certificate volumes with it.
+    user: "10001:10001"
     depends_on: [agent]
     environment:
       MTX_AUTHHTTPADDRESS: http://mediamtx:${AGENT_HOOK_SECRET:?set AGENT_HOOK_SECRET in .env}@agent:9000/auth
@@ -18,6 +20,7 @@ services:
     volumes:
       - ./config/mediamtx.yml:/mediamtx.yml:ro
       - certs:/certs:ro
+      - recordings:/recordings
     networks: [node]
     logging: &logging
       driver: json-file
@@ -32,9 +35,11 @@ services:
       NODE_KEY_FILE: /data/node.key
       CADDY_CERT_DIR: /caddy-data/caddy/certificates
       RTMPS_CERT_DIR: /certs
+      RECORDINGS_DIR: /recordings
     volumes:
       - agent-data:/data
       - certs:/certs
+      - recordings:/recordings
       - caddy-data:/caddy-data:ro
     networks: [node]
     logging: *logging
@@ -60,6 +65,7 @@ services:
 volumes:
   agent-data: # the node's private key: back it up
   certs:
+  recordings: # only used when RECORD=on
   caddy-data:
   caddy-config:
 

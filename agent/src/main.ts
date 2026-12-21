@@ -7,6 +7,7 @@ import { TokenVerifier } from "./jwt.ts";
 import { generateKeyFile, loadKeyFile, publicKeyOf } from "./keys.ts";
 import { log } from "./log.ts";
 import { MediaMtx } from "./mediamtx.ts";
+import { Recordings } from "./recordings.ts";
 
 /**
  * VTubers.TV node agent.
@@ -39,7 +40,8 @@ async function main() {
   const control = config.nodeId ? new ControlPlane(config.controlPlaneUrl, config.nodeId, key) : null;
   const mtx = new MediaMtx(config.mediamtxApiUrl);
   const caps = new Map<string, number>();
-  const heartbeat = control ? new Heartbeat(control, mtx, caps, config.version) : null;
+  const recordings = new Recordings(config.recordingsDir, config.record);
+  const heartbeat = control ? new Heartbeat(control, mtx, caps, config.version, recordings) : null;
   const certs =
     config.publicHost && process.env.RTMPS_FROM_CADDY !== "false"
       ? new RtmpsCertificates({
@@ -53,7 +55,7 @@ async function main() {
   startHookServer(
     config.listenPort,
     config.hookSecret,
-    { nodeId: config.nodeId, tokens, control, caps },
+    { nodeId: config.nodeId, tokens, control, caps, recordings },
     () => ({
       ok: Boolean(heartbeat?.state.lastOkAt),
       nodeId: config.nodeId || null,
@@ -75,8 +77,18 @@ async function main() {
       "NODE_ID is not set: publishes are refused until the node is registered. See the setup guide.",
     );
 
+  // MediaMTX starts with recording off; a recording node turns it on once MediaMTX answers.
+  let recordingApplied = !config.record;
   const loop = async () => {
     try {
+      if (!recordingApplied)
+        recordingApplied = await mtx
+          .setRecording(true)
+          .then(() => {
+            log("info", "recording enabled");
+            return true;
+          })
+          .catch(() => false);
       if (certs) {
         const paths = await mtx.paths().catch(() => []);
         const rtmpsPublishers = paths.filter((p) => p.source?.type?.startsWith("rtmps")).length;

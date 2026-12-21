@@ -44,13 +44,26 @@ hlsAlwaysRemux: no
 rtsp: no
 srt: no
 moq: no
-playback: no
 metrics: no
 
-# Recording is done by VTubers.TV, never on community nodes.
+# Playback server: lets VTubers.TV download this node's recordings (through Caddy at /playback/).
+# Each request needs a short-lived playback token for one stream; viewer tokens don't work here.
+playback: yes
+playbackAddress: :9996
+
+# Recording starts off. On nodes VTubers.TV staff approved to record, setting RECORD=on in .env makes
+# the agent turn it on. VTubers.TV downloads each broadcast it wants after it ends and has the agent
+# delete it; broadcasts nobody wants kept are deleted when they end, and anything left after two days
+# is deleted by MediaMTX.
 pathDefaults:
   record: no
+  recordPath: /recordings/%path/%Y-%m-%d_%H-%M-%S-%f
+  recordFormat: fmp4
+  recordPartDuration: 1s
+  recordSegmentDuration: 5m
+  recordDeleteAfter: 48h
 
-# Only stream paths exist. Anything else is refused.
+# Only stream paths exist. Anything else is refused. (When VTubers.TV asks this node to help serve a
+# busy stream, the agent adds that stream's path with the node it is published to as its source.)
 paths:
   "~^live/[a-z0-9]{8,32}$": {}

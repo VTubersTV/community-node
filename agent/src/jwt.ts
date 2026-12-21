@@ -50,7 +50,21 @@ export class TokenVerifier {
   }
 
   /** Whether `token` lets its holder read `path` on this node. */
-  async allowsRead(token: string | null | undefined, nodeId: string, path: string, now = Date.now()) {
+  allowsRead(token: string | null | undefined, nodeId: string, path: string, now = Date.now()) {
+    return this.allows(token, nodeId, path, "read", now);
+  }
+
+  /**
+   * Whether `token` allows `act` on `path` on this node: "read" to watch the live stream, "playback" to
+   * download this node's recording of it (only the control plane is given those).
+   */
+  async allows(
+    token: string | null | undefined,
+    nodeId: string,
+    path: string,
+    act: "read" | "playback",
+    now = Date.now(),
+  ) {
     if (!token) return false;
     const parts = token.split(".");
     if (parts.length !== 3) return false;
@@ -75,6 +89,6 @@ export class TokenVerifier {
     if (!valid) return false;
     if (typeof claims.exp !== "number" || claims.exp * 1000 <= now) return false;
     if (this.issuer && claims.iss !== this.issuer) return false;
-    return claims.aud === nodeId && claims.act === "read" && claims.path === path;
+    return claims.aud === nodeId && claims.act === act && claims.path === path;
   }
 }

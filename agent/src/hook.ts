@@ -3,6 +3,7 @@ import { createServer, type IncomingMessage, type Server } from "node:http";
 import type { ControlPlane } from "./control.ts";
 import type { TokenVerifier } from "./jwt.ts";
 import { log } from "./log.ts";
+import type { Recordings } from "./recordings.ts";
 
 /** What MediaMTX sends its HTTP auth hook. */
 export type HookRequest = {
@@ -25,6 +26,8 @@ export type HookDeps = {
   control: ControlPlane | null;
   /** Per-path bitrate caps learned from publish authorizations, for local enforcement. */
   caps: Map<string, number>;
+  /** Local recordings, when this node records (RECORD=on). */
+  recordings?: Recordings;
 };
 
 /**
@@ -37,24 +40,28 @@ export async function decide(req: HookRequest, deps: HookDeps): Promise<boolean>
   if (req.action === "read" || req.action === "playback") {
     const q = new URLSearchParams(req.query ?? "");
     const token = req.token || q.get("jwt") || q.get("token");
-    return deps.tokens.allowsRead(token, deps.nodeId, req.path);
+    // A viewer token doesn't open the recordings: downloading one needs a "playback" token.
+    return deps.tokens.allows(token, deps.nodeId, req.path, req.action);
   }
   if (req.action !== "publish") return false;
   if (!deps.control) return false;
   try {
-    const { body } = await deps.control.post<{ allow: boolean; reason?: string; maxBitrateKbps?: number }>(
-      "/api/nodes/v1/authorize",
-      {
-        action: req.action,
-        path: req.path,
-        protocol: req.protocol ?? "",
-        token: req.token ?? "",
-        query: req.query ?? "",
-        ip: req.ip ?? "",
-        id: req.id ?? null,
-      },
-    );
+    const { body } = await deps.control.post<{
+      allow: boolean;
+      reason?: string;
+      maxBitrateKbps?: number;
+      record?: boolean;
+    }>("/api/nodes/v1/authorize", {
+      action: req.action,
+      path: req.path,
+      protocol: req.protocol ?? "",
+      token: req.token ?? "",
+      query: req.query ?? "",
+      ip: req.ip ?? "",
+      id: req.id ?? null,
+    });
     if (body.allow && body.maxBitrateKbps) deps.caps.set(req.path, body.maxBitrateKbps);
+    if (body.allow) deps.recordings?.setWanted(req.path, Boolean(body.record));
     if (!body.allow) log("info", "publish refused", { path: req.path, reason: body.reason });
     return Boolean(body.allow);
   } catch (err) {

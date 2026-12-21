@@ -19,9 +19,11 @@ The node never connects to the VTubers.TV database and never receives account da
 - When a creator starts a broadcast, the agent asks the VTubers.TV control plane whether the stream key is valid and whether this node may take the stream. The node does not store stream keys.
 - Viewers present a short-lived signed token. The agent verifies it against VTubers.TV's published public keys, without contacting VTubers.TV for each viewer.
 - Every request the agent sends to VTubers.TV is signed with the node's own private key, which is created on the node and never leaves it.
-- Broadcasts are not recorded on community nodes.
+- Broadcasts are not recorded on the node unless VTubers.TV staff have approved it to record and the operator has turned recording on (see Recording below). Otherwise VTubers.TV records the broadcast itself, reading it from the node the same way a viewer does.
 
 Routing is automatic. Creators and viewers do not choose a node; VTubers.TV assigns streams to the nearest healthy node with available capacity and moves new connections elsewhere if a node becomes unavailable.
+
+When a broadcast draws more viewers than its node can serve comfortably, VTubers.TV asks other nodes to help: they read the broadcast from the node it is published to and serve part of the audience. This needs no configuration. A node helping in this way uses outgoing bandwidth for its viewers and about one stream's worth of incoming bandwidth per broadcast, within the limits set for the node.
 
 ## Requirements
 
@@ -154,6 +156,16 @@ docker compose up -d --build
 
 Drain the node first if the release notes call for a restart of MediaMTX.
 
+### Recording
+
+Nodes approved to record (shown on the node's page under **Settings > Streaming nodes**) can record broadcasts locally, which makes VODs more reliable than recording over the network. To turn it on, set `RECORD=on` in `.env` and run `docker compose up -d`.
+
+- Recordings are kept in the `recordings` volume. VTubers.TV downloads each broadcast it needs after the broadcast ends, using a token that is valid for that one recording, and then has the agent delete it.
+- Broadcasts whose creators do not want a VOD are deleted as soon as they end. Anything still present after two days is deleted automatically.
+- Allow about 1 GB of disk per hour of each stream at 2.5 Mbps, for the largest number of simultaneous streams the node takes.
+
+Do not copy, open or share files in the `recordings` volume.
+
 ### Key rotation
 
 To replace the node key (for example after a suspected compromise or a lost backup):
@@ -175,7 +187,7 @@ docker compose down -v
 
 ## Policies
 
-- Do not modify, record, inspect or redistribute streams passing through the node.
+- Do not modify, record, inspect or redistribute streams passing through the node, other than the recording described under Recording.
 - Do not alter the agent or the MediaMTX authorization settings.
 - Keep the server patched and restrict administrative access (SSH keys, no shared accounts).
 - Report security incidents involving the node to VTubers.TV staff without delay.

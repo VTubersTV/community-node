@@ -18,6 +18,10 @@ export type AgentConfig = {
   caddyCertDir: string;
   /** Shared volume MediaMTX reads the RTMPS certificate and key from. */
   rtmpsCertDir: string;
+  /** Record streams locally (only for nodes staff approved to record; others are never asked for recordings). */
+  record: boolean;
+  /** Where MediaMTX writes recordings (the same volume, mounted in both containers). */
+  recordingsDir: string;
   version: string;
 };
 
@@ -42,6 +46,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AgentConfig {
     publicHost: env.NODE_PUBLIC_HOST?.trim() ?? "",
     caddyCertDir: env.CADDY_CERT_DIR?.trim() || "/caddy-data/caddy/certificates",
     rtmpsCertDir: env.RTMPS_CERT_DIR?.trim() || "/certs",
-    version: "1.0.0",
+    record: env.RECORD?.trim() === "on",
+    recordingsDir: env.RECORDINGS_DIR?.trim() || "/recordings",
+    version: "1.1.0",
   };
 }

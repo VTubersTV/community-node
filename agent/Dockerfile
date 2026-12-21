@@ -2,7 +2,10 @@
 FROM node:24-alpine
 WORKDIR /app
 COPY src ./src
-RUN addgroup -S agent && adduser -S agent -G agent && mkdir -p /data /certs && chown agent:agent /data /certs
+# A fixed id: MediaMTX runs as the same user (docker-compose.yml), so the agent can delete the
+# recordings MediaMTX writes and MediaMTX can read the certificates the agent writes.
+RUN addgroup -S -g 10001 agent && adduser -S -u 10001 -G agent agent \
+  && mkdir -p /data /certs /recordings && chown agent:agent /data /certs /recordings
 USER agent
 ENV NODE_ENV=production NODE_NO_WARNINGS=1
 VOLUME ["/data"]

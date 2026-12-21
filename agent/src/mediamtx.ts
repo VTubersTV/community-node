@@ -78,6 +78,34 @@ export class MediaMtx {
     return n;
   }
 
+  /** Record every stream (nodes trusted to record), or nothing. */
+  async setRecording(enabled: boolean) {
+    await this.call("PATCH", "/v3/config/pathdefaults/patch", { record: enabled });
+  }
+
+  /**
+   * Serve `path` by pulling it from `source` (edge fan-out). Replaces the source if the path is
+   * already pulled, so a new PULL with a fresh token reconnects it.
+   */
+  async pull(path: string, source: string) {
+    // An edge never records what it pulls: the origin (or the recorder) has the recording.
+    const conf = { source, sourceOnDemand: false, record: false };
+    const res = await this.fetchImpl(`${this.base}/v3/config/paths/add/${path}`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(conf),
+      signal: AbortSignal.timeout(4000),
+    });
+    if (res.ok) return;
+    // Already there: replace it.
+    await this.call("POST", `/v3/config/paths/replace/${path}`, conf);
+  }
+
+  /** Stop pulling `path`. */
+  async unpull(path: string) {
+    await this.call("DELETE", `/v3/config/paths/delete/${path}`);
+  }
+
   /** Point the RTMPS listener at a certificate and key (reloads the listener). */
   async setRtmpsCertificate(certFile: string, keyFile: string) {
     await this.call("PATCH", "/v3/config/global/patch", { rtmpServerCert: certFile, rtmpServerKey: keyFile });
