@@ -3,6 +3,9 @@
 # NODE_CERT_KIND is set by docker-compose.yml: "ip" when NODE_PUBLIC_HOST is an IPv4 address, else "hostname".
 {
 	email {$ACME_EMAIL}
+	# Clients send no server name when they connect to an IP address. Without this, Caddy looks for a
+	# certificate for the container's own address, finds none and refuses the connection.
+	default_sni {$NODE_PUBLIC_HOST}
 	servers {
 		# Stream signaling and HLS only; no request needs a large body.
 		max_header_size 16KB
